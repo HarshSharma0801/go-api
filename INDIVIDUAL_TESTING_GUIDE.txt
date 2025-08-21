@@ -1,0 +1,334 @@
+# Individual Endpoint Testing Guide
+# ==================================
+# 
+# This guide shows how to test individual endpoints with enhanced
+# schema generation, evolution, and REAL violation detection.
+
+# =====================================
+# QUICK START - INDIVIDUAL TESTING  
+# =====================================
+
+## Prerequisites
+# Start server in Terminal 1:
+go run cmd/server/main.go
+
+# Build client in Terminal 2:
+go build -o test_client cmd/client/main.go
+
+## Individual Endpoint Commands
+
+### Test Only Health Endpoint
+./test_client -mode=health
+
+### Test Only Users Endpoints  
+./test_client -mode=users
+
+### Test Only Products Endpoints
+./test_client -mode=products
+
+### Test Any Single Endpoint
+./test_client -mode=single -endpoint=/health
+./test_client -mode=single -endpoint=/users/1
+./test_client -mode=single -endpoint=/products/1
+
+# =====================================
+# SCHEMA BUILDING STEP-BY-STEP
+# =====================================
+
+## Clean Start - Watch Schema Grow
+
+### Step 1: Clean Start
+rm -f schema/api.yml
+
+### Step 2: Add Health Endpoint
+./test_client -mode=health
+# Expected Log: "Info: No existing schema found, creating new one"
+
+### Step 3: Check Initial Schema
+cat schema/api.yml | grep -A 10 "paths:"
+# Expected: Contains /health with message, status, date fields
+
+### Step 4: Add Users Endpoints  
+./test_client -mode=users
+# Expected Log: "SCHEMA UPDATE: New path /users added to schema"
+
+### Step 5: Check Growing Schema
+cat schema/api.yml | grep -E "paths:|/health|/users"
+# Expected: Both /health and /users endpoints present
+
+### Step 6: Add Products Endpoints
+./test_client -mode=products
+# Expected Log: "SCHEMA UPDATE: New path /products added to schema"
+
+### Step 7: Final Schema Check
+cat schema/api.yml | grep -E "paths:|/health|/users|/products"
+# Expected: All 5 endpoints (health, users, users/{id}, products, products/{id})
+
+# =====================================
+# REAL SCHEMA VIOLATION TESTING
+# =====================================
+
+## Method 1: Automated Violation Testing (Easiest)
+
+### Use the Automated Script
+./test_schema_violations.sh
+
+# This script will:
+# 1. Clear schema
+# 2. Generate baseline with normal server
+# 3. Guide you to start violation server
+# 4. Show real violations
+
+## Method 2: Manual Step-by-Step (Full Control)
+
+### Step 1: Generate Baseline Schema (Normal Server)
+# Make sure normal server is running:
+go run cmd/server/main.go  # Terminal 1
+
+# Clean start and generate baseline:
+rm -f schema/api.yml
+./test_client -mode=health
+
+# Verify baseline schema:
+cat schema/api.yml | grep -A 15 "properties:"
+# Expected: message, status, date fields
+
+### Step 2: Start Violation Server
+# Stop normal server (Ctrl+C in Terminal 1)
+# Start server with violation flag:
+go run cmd/server/main.go -violate  # Terminal 1
+
+### Step 3: Test Against Modified Server
+./test_client -mode=health
+
+# Expected Output (REAL VIOLATIONS):
+# SCHEMA VIOLATION: Field 'date' removed from GET /health
+# SCHEMA UPDATE: New field 'timestamp' added to GET /health  
+# SCHEMA UPDATE: New field 'version' added to GET /health
+
+# =====================================
+# FIELD CHANGE TESTING (YOUR SCENARIO)
+# =====================================
+
+## Test Field Additions
+
+### Step 1: Generate User Schema
+./test_client -mode=users
+
+### Step 2: Add New Field to Server
+# Edit cmd/server/main.go - Add field to User struct:
+type User struct {
+    ID         int    `json:"id"`
+    Name       string `json:"name"`
+    Email      string `json:"email"`
+    Age        int    `json:"age"`
+    Phone      string `json:"phone"`
+    Department string `json:"department"`  # Add this line
+}
+
+# Update user data in main():
+users[1] = User{ID: 1, Name: "Alice", Email: "alice@example.com", 
+                Age: 30, Phone: "+1-555-0001", Department: "Engineering"}
+
+### Step 3: Test Addition
+# Restart server and test:
+go run cmd/server/main.go
+./test_client -mode=users
+
+# Expected Output:
+# SCHEMA UPDATE: New field 'department' added to GET /users/{id}
+
+## Test Field Removals (Violations)
+
+### Step 1: Remove Field from Server
+# Edit cmd/server/main.go - Comment out field:
+type User struct {
+    ID    int    `json:"id"`
+    Name  string `json:"name"`
+    Email string `json:"email"`
+    Age   int    `json:"age"`
+    // Phone string `json:"phone"`  # Comment this out
+}
+
+### Step 2: Test Removal
+# Restart server and test:
+go run cmd/server/main.go
+./test_client -mode=users
+
+# Expected Output:
+# SCHEMA VIOLATION: Field 'phone' removed from GET /users/{id}
+
+## Test Type Changes (Violations)
+
+### Step 1: Change Field Type
+# Edit cmd/server/main.go - Change type:
+type User struct {
+    ID    int    `json:"id"`
+    Name  string `json:"name"`
+    Email string `json:"email"`
+    Age   string `json:"age"`  # Changed from int to string
+    Phone string `json:"phone"`
+}
+
+### Step 2: Test Type Change
+# Restart server and test:
+go run cmd/server/main.go
+./test_client -mode=users
+
+# Expected Output:
+# SCHEMA VIOLATION: Type changed from integer to string in GET /users/{id} field 'age'
+
+# =====================================
+# ADVANCED TESTING SCENARIOS
+# =====================================
+
+## Scenario A: Complete Field Evolution Test
+1. rm -f schema/api.yml
+2. ./test_client -mode=users                    # Baseline
+3. [Add department field to server]
+4. ./test_client -mode=users                    # See addition
+5. [Add salary field to server]  
+6. ./test_client -mode=users                    # See another addition
+7. [Remove phone field from server]
+8. ./test_client -mode=users                    # See violation!
+
+## Scenario B: Multiple Endpoint Changes
+1. ./test_client -mode=basic                    # Generate all schemas
+2. [Modify health endpoint in server]
+3. ./test_client -mode=health                   # Test health changes
+4. [Modify user endpoint in server]
+5. ./test_client -mode=users                    # Test user changes
+
+## Scenario C: Mixed Changes (Additions + Removals)
+1. ./test_client -mode=users                    # Baseline
+2. [Add 2 fields, remove 1 field from User struct]
+3. ./test_client -mode=users
+# Expected: 2 SCHEMA UPDATEs + 1 SCHEMA VIOLATION
+
+# =====================================
+# UNDERSTANDING THE OUTPUT
+# =====================================
+
+## Log Message Types:
+
+### SCHEMA UPDATE (Non-Breaking Changes)
+# SCHEMA UPDATE: New field 'department' added to GET /users
+# SCHEMA UPDATE: New path /products added to schema
+# SCHEMA UPDATE: New operation POST /users added to schema
+
+### SCHEMA VIOLATION (Breaking Changes)  
+# SCHEMA VIOLATION: Field 'phone' removed from GET /users/{id}
+# SCHEMA VIOLATION: Type changed from integer to string in GET /users field 'age'
+
+### INFO Messages (Non-Issues)
+# INFO: No existing schema found, creating new one
+# INFO: Plain text error response detected: User not found
+# INFO: Error response code 404 not yet documented in schema
+
+### SUCCESS Messages
+# ✓ Schema validation passed for GET /health
+# Making GET request to /health
+# Generating schema for GET /health
+
+# =====================================
+# TESTING SCRIPTS
+# =====================================
+
+## Automated Testing Scripts
+
+### Complete Violation Demo
+./test_schema_violations.sh
+# Guides you through complete violation testing
+
+### Field Removal Testing Guide  
+./test_field_removal.sh
+# Interactive guide for testing field removals
+
+## Quick Individual Tests
+./test_client -mode=health      # Health only
+./test_client -mode=users       # Users only  
+./test_client -mode=products    # Products only
+./test_client -mode=basic       # All endpoints
+./test_client -mode=evolution   # Schema evolution demo
+./test_client -mode=assertions  # Error handling demo
+
+# =====================================
+# TROUBLESHOOTING
+# =====================================
+
+## If No Violations Are Detected:
+
+### Check 1: Schema File Exists
+ls -la schema/api.yml
+# Must have existing schema to compare against
+
+### Check 2: Server Actually Changed
+curl http://localhost:8081/health | jq
+# Response should show different structure
+
+### Check 3: Clear Schema and Try Again
+rm -f schema/api.yml
+./test_client -mode=health      # Generate baseline
+[modify server]
+./test_client -mode=health      # Should show violations
+
+## Force Clear Test:
+rm -f schema/api.yml && ./test_client -mode=health && echo "--- Baseline Created ---" && [modify server] && ./test_client -mode=health
+
+# =====================================
+# EXAMPLE COMPLETE TEST SESSION
+# =====================================
+
+## Session: Testing User Field Changes
+
+# Step 1: Clean start
+rm -f schema/api.yml
+
+# Step 2: Generate baseline user schema
+./test_client -mode=users
+# Output: "Info: No existing schema found, creating new one"
+
+# Step 3: Verify baseline
+cat schema/api.yml | grep -A 20 'User'
+# Should see: id, name, email, age, phone
+
+# Step 4: Add department field to server code
+# [Edit cmd/server/main.go to add Department field]
+
+# Step 5: Test addition
+./test_client -mode=users  
+# Output: "SCHEMA UPDATE: New field 'department' added to GET /users/{id}"
+
+# Step 6: Remove phone field from server code
+# [Edit cmd/server/main.go to remove Phone field]
+
+# Step 7: Test removal (violation!)
+./test_client -mode=users
+# Output: "SCHEMA VIOLATION: Field 'phone' removed from GET /users/{id}"
+
+# Step 8: Change age from int to string in server
+# [Edit cmd/server/main.go to change Age type]
+
+# Step 9: Test type change (violation!)
+./test_client -mode=users
+# Output: "SCHEMA VIOLATION: Type changed from integer to string in GET /users/{id} field 'age'"
+
+# =====================================
+# SUMMARY - WHAT YOU CAN TEST
+# =====================================
+
+✅ Individual Endpoints: Test any single endpoint separately
+✅ Schema Building: Watch schema grow as you add endpoints  
+✅ Field Additions: Logged as SCHEMA UPDATE (non-breaking)
+✅ Field Removals: Logged as SCHEMA VIOLATION (breaking)
+✅ Type Changes: Logged as SCHEMA VIOLATION (breaking)
+✅ Error Handling: 404s and plain text errors handled gracefully
+✅ Real-time Comparison: Old vs new schema comparison
+✅ Smart Logging: Distinguishes between updates and violations
+
+🎯 **Key Feature**: The system now compares OLD schema vs NEW response
+   - If field exists in old but missing in new → VIOLATION
+   - If field missing in old but present in new → UPDATE
+   - If field type changed → VIOLATION
+
+Test individual endpoints and see real schema evolution and violation detection! 🚀

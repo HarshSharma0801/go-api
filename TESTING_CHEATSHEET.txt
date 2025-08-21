@@ -1,0 +1,348 @@
+# Go API Testing Cheatsheet (Enhanced with Violation Detection)
+# ==============================================================
+# Quick copy-paste commands for testing the Go API system with real violation detection
+
+# =====================================
+# BASIC SETUP
+# =====================================
+
+# Start Server (Terminal 1):
+go run cmd/server/main.go
+
+# Build Client (Terminal 2):
+go build -o test_client cmd/client/main.go
+
+# =====================================
+# INDIVIDUAL ENDPOINT TESTING
+# =====================================
+
+# Test Single Endpoints:
+./test_client -mode=health      # Health endpoint only
+./test_client -mode=users       # Users endpoints only  
+./test_client -mode=products    # Products endpoints only
+
+# Test Any Specific Endpoint:
+./test_client -mode=single -endpoint=/health
+./test_client -mode=single -endpoint=/users/1
+./test_client -mode=single -endpoint=/products/1
+
+# =====================================
+# SCHEMA BUILDING TESTING
+# =====================================
+
+# Clean Start - Watch Schema Grow:
+rm -f schema/api.yml
+./test_client -mode=health      # Creates initial schema
+./test_client -mode=users       # Adds users endpoints
+./test_client -mode=products    # Adds products endpoints
+
+# Check Schema Growth:
+cat schema/api.yml | grep -E "paths:|/health|/users|/products"
+
+# =====================================
+# REAL VIOLATION TESTING
+# =====================================
+
+# Automated Violation Testing (Easiest):
+./test_schema_violations.sh
+
+# Manual Violation Testing:
+# 1. Generate baseline:
+rm -f schema/api.yml
+./test_client -mode=health
+
+# 2. Start violation server:
+# [Stop current server, then:]
+go run cmd/server/main.go -violate
+
+# 3. Test violations:
+./test_client -mode=health
+# Expected: SCHEMA VIOLATION messages
+
+# =====================================
+# FIELD CHANGE TESTING
+# =====================================
+
+# Test Field Addition (Non-Breaking):
+./test_client -mode=users       # Generate baseline
+# [Add field to User struct in server]
+./test_client -mode=users       # See SCHEMA UPDATE
+
+# Test Field Removal (Breaking):
+./test_client -mode=users       # Generate baseline
+# [Remove field from User struct in server]
+./test_client -mode=users       # See SCHEMA VIOLATION
+
+# Test Type Change (Breaking):
+./test_client -mode=users       # Generate baseline
+# [Change field type in User struct]
+./test_client -mode=users       # See SCHEMA VIOLATION
+
+# =====================================
+# COMPREHENSIVE TESTING MODES
+# =====================================
+
+# All Available Client Modes:
+./test_client -mode=basic       # Test all 5 endpoints
+./test_client -mode=evolution   # Test schema evolution
+./test_client -mode=assertions  # Test error handling
+./test_client -mode=violations  # Violation testing guide
+./test_client -mode=interactive # Interactive menu
+
+# =====================================
+# AUTOMATED TESTING SCRIPTS
+# =====================================
+
+# Complete System Demo:
+./quick_start.sh
+
+# System Validation:
+./validate_setup.sh
+
+# Violation Testing Guide:
+./test_schema_violations.sh
+
+# Field Removal Testing Guide:
+./test_field_removal.sh
+
+# =====================================
+# SCHEMA OPERATIONS
+# =====================================
+
+# View Generated Schema:
+cat schema/api.yml
+
+# Check Schema Properties:
+cat schema/api.yml | grep -A 15 "properties:"
+
+# Find Specific Endpoint in Schema:
+grep -A 10 "/health" schema/api.yml
+grep -A 10 "/users" schema/api.yml
+grep -A 10 "/products" schema/api.yml
+
+# Count Endpoints in Schema:
+grep -c "paths:" schema/api.yml
+
+# Clean Start (Remove Schema):
+rm -f schema/api.yml
+
+# =====================================
+# DIRECT API TESTING (CURL)
+# =====================================
+
+# Health Check:
+curl http://localhost:8081/health | jq
+
+# Users:
+curl http://localhost:8081/users | jq
+curl http://localhost:8081/users/1 | jq
+
+# Products:
+curl http://localhost:8081/products | jq
+curl http://localhost:8081/products/1 | jq
+
+# Test 404s:
+curl http://localhost:8081/users/99999
+curl http://localhost:8081/products/99999
+
+# =====================================
+# STEP-BY-STEP VIOLATION DEMO
+# =====================================
+
+# Complete Violation Test Session:
+# 1. Clean start:
+rm -f schema/api.yml
+
+# 2. Generate baseline (normal server):
+go run cmd/server/main.go  # Terminal 1
+./test_client -mode=health  # Terminal 2
+
+# 3. Verify baseline:
+cat schema/api.yml | grep -A 10 "properties:"
+# Should show: message, status, date
+
+# 4. Start violation server:
+# [Ctrl+C in Terminal 1, then:]
+go run cmd/server/main.go -violate  # Terminal 1
+
+# 5. Test violations:
+./test_client -mode=health  # Terminal 2
+# Expected Output:
+# SCHEMA VIOLATION: Field 'date' removed from GET /health
+# SCHEMA UPDATE: New field 'timestamp' added to GET /health
+# SCHEMA UPDATE: New field 'version' added to GET /health
+
+# =====================================
+# FIELD CHANGE DEMO SESSION
+# =====================================
+
+# User Field Testing Session:
+# 1. Generate user schema:
+./test_client -mode=users
+
+# 2. Add department field to User struct:
+# [Edit cmd/server/main.go]
+./test_client -mode=users
+# Expected: SCHEMA UPDATE: New field 'department' added
+
+# 3. Remove phone field from User struct:
+# [Edit cmd/server/main.go]  
+./test_client -mode=users
+# Expected: SCHEMA VIOLATION: Field 'phone' removed
+
+# 4. Change age type from int to string:
+# [Edit cmd/server/main.go]
+./test_client -mode=users
+# Expected: SCHEMA VIOLATION: Type changed from integer to string
+
+# =====================================
+# TROUBLESHOOTING COMMANDS
+# =====================================
+
+# Check if server is running:
+curl http://localhost:8081/health
+
+# Check server with violation flag:
+curl http://localhost:8081/health | jq
+# With -violate flag should show timestamp & version instead of date
+
+# Rebuild client:
+rm -f test_client && go build -o test_client cmd/client/main.go
+
+# Check Go environment:
+go version
+go mod verify
+
+# Check schema file:
+ls -la schema/api.yml
+wc -l schema/api.yml
+
+# Force clean rebuild:
+rm -f test_client schema/api.yml
+go build -o test_client cmd/client/main.go
+
+# =====================================
+# EXPECTED LOG OUTPUTS
+# =====================================
+
+# Normal Operation:
+# ✓ Schema validation passed for GET /health
+# INFO: No existing schema found, creating new one
+
+# Schema Updates (Non-Breaking):
+# SCHEMA UPDATE: New field 'department' added to GET /users/{id}
+# SCHEMA UPDATE: New path /products added to schema
+# SCHEMA UPDATE: New operation POST /users added to schema
+
+# Schema Violations (Breaking):
+# SCHEMA VIOLATION: Field 'phone' removed from GET /users/{id}
+# SCHEMA VIOLATION: Type changed from integer to string in GET /users/{id} field 'age'
+# SCHEMA VIOLATION: Field 'date' removed from GET /health
+
+# Error Handling (Not Violations):
+# INFO: Error response code 404 not yet documented in schema
+# INFO: Plain text error response detected: User not found
+
+# =====================================
+# EXPECTED JSON RESPONSES
+# =====================================
+
+# Normal Health Response:
+# {
+#   "message": "API is up and running",
+#   "status": "OK",
+#   "date": "2025-08-19T12:00:00+05:30"
+# }
+
+# Violation Health Response (with -violate flag):
+# {
+#   "message": "API is up and running",
+#   "status": "OK",
+#   "timestamp": "2025-08-19T12:00:00+05:30",
+#   "version": "1.0.0"
+# }
+
+# User Response:
+# {
+#   "id": 1,
+#   "name": "Alice",
+#   "email": "alice@example.com",
+#   "age": 30,
+#   "phone": "+1-555-0001"
+# }
+
+# Product Response:
+# {
+#   "id": 1,
+#   "name": "Laptop",
+#   "description": "High-performance laptop",
+#   "price": 999.99,
+#   "category": "Electronics",
+#   "in_stock": true
+# }
+
+# =====================================
+# ADVANCED TESTING PATTERNS
+# =====================================
+
+# Test Schema Evolution:
+./test_client -mode=basic       # Generate full schema
+./test_client -mode=evolution   # Test field additions
+grep -A 50 "properties:" schema/api.yml | grep -E "department|salary"
+
+# Test Error Resilience:
+./test_client -mode=assertions  # Test 404 handling
+# Should see INFO messages, not violations
+
+# Interactive Testing:
+./test_client -mode=interactive
+# Choose option 1-4 from menu
+
+# =====================================
+# QUICK VALIDATION CHECKS
+# =====================================
+
+# Verify System Working:
+go run cmd/server/main.go &     # Start in background
+sleep 2                         # Wait for startup
+./test_client -mode=health      # Quick test
+kill %1                         # Stop background server
+
+# Verify Violation Detection:
+rm -f schema/api.yml
+./test_client -mode=health      # Normal baseline
+# [Start violation server]
+./test_client -mode=health      # Should show violations
+
+# =====================================
+# PERFORMANCE TESTING
+# =====================================
+
+# Time Schema Generation:
+time ./test_client -mode=basic
+
+# Multiple Rapid Tests:
+for i in {1..5}; do ./test_client -mode=health; done
+
+# Schema File Size Check:
+ls -lh schema/api.yml
+
+# =====================================
+# SUMMARY - QUICK REFERENCE
+# =====================================
+
+# Individual Testing:
+./test_client -mode=health|users|products|single
+
+# Violation Testing:
+./test_schema_violations.sh
+
+# Complete Testing:
+./test_client -mode=basic|evolution|assertions|interactive
+
+# Field Changes:
+# 1. Generate baseline with endpoint
+# 2. Modify server struct
+# 3. Test same endpoint → see violations/updates
+
+The system now provides REAL schema violation detection! 🚀

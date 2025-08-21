@@ -1,0 +1,298 @@
+# Go API - Curl Commands for 5 Essential Routes
+# ==============================================
+# 
+# Prerequisites: API server must be running on http://localhost:8081
+# Start server with: go run cmd/server/main.go
+#
+# This file contains curl commands for all 5 routes in the simplified API
+
+# ==============================================
+# 1. HEALTH CHECK
+# ==============================================
+# GET /health - Check if API is running
+curl -X GET http://localhost:8081/health
+
+# Expected Response:
+# {
+#   "message": "API is up and running",
+#   "status": "OK"
+# }
+
+# ==============================================
+# 2. USERS COLLECTION
+# ==============================================
+# GET /users - Get all users
+curl -X GET http://localhost:8081/users
+
+# Expected Response:
+# [
+#   {
+#     "id": 1,
+#     "name": "Alice",
+#     "email": "alice@example.com",
+#     "age": 30,
+#     "phone": "+1-555-0001"
+#   },
+#   {
+#     "id": 2,
+#     "name": "Bob", 
+#     "email": "bob@example.com",
+#     "age": 25,
+#     "phone": "+1-555-0002"
+#   }
+# ]
+
+# POST /users - Create a new user
+curl -X POST http://localhost:8081/users \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Charlie",
+    "email": "charlie@example.com",
+    "age": 28,
+    "phone": "+1-555-0003"
+  }'
+
+# Expected Response:
+# {
+#   "id": 3,
+#   "name": "Charlie",
+#   "email": "charlie@example.com", 
+#   "age": 28,
+#   "phone": "+1-555-0003"
+# }
+
+# ==============================================
+# 3. USER BY ID
+# ==============================================
+# GET /users/{id} - Get specific user
+curl -X GET http://localhost:8081/users/1
+
+# Expected Response:
+# {
+#   "id": 1,
+#   "name": "Alice",
+#   "email": "alice@example.com",
+#   "age": 30,
+#   "phone": "+1-555-0001"
+# }
+
+# PUT /users/{id} - Update existing user
+curl -X PUT http://localhost:8081/users/1 \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Alice Updated",
+    "email": "alice.updated@example.com",
+    "age": 31,
+    "phone": "+1-555-0001",
+    "department": "Engineering"
+  }'
+
+# Expected Response:
+# {
+#   "id": 1,
+#   "name": "Alice Updated",
+#   "email": "alice.updated@example.com",
+#   "age": 31,
+#   "phone": "+1-555-0001",
+#   "department": "Engineering"
+# }
+
+# DELETE /users/{id} - Delete user
+curl -X DELETE http://localhost:8081/users/2
+
+# Expected Response: 204 No Content (empty body)
+
+# GET /users/{id} - Try to get non-existent user (for testing)
+curl -X GET http://localhost:8081/users/99999
+
+# Expected Response: 404 Not Found
+# "User not found"
+
+# ==============================================
+# 4. PRODUCTS COLLECTION  
+# ==============================================
+# GET /products - Get all products
+curl -X GET http://localhost:8081/products
+
+# Expected Response:
+# [
+#   {
+#     "id": 1,
+#     "name": "Laptop",
+#     "description": "High-performance laptop",
+#     "price": 999.99,
+#     "category": "Electronics",
+#     "in_stock": true
+#   },
+#   {
+#     "id": 2,
+#     "name": "Book",
+#     "description": "Programming guide", 
+#     "price": 49.99,
+#     "category": "Books",
+#     "in_stock": true
+#   }
+# ]
+
+# POST /products - Create a new product
+curl -X POST http://localhost:8081/products \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Smartphone",
+    "description": "Latest model smartphone",
+    "price": 699.99,
+    "category": "Electronics",
+    "in_stock": true
+  }'
+
+# Expected Response:
+# {
+#   "id": 3,
+#   "name": "Smartphone",
+#   "description": "Latest model smartphone",
+#   "price": 699.99,
+#   "category": "Electronics", 
+#   "in_stock": true
+# }
+
+# ==============================================
+# 5. PRODUCT BY ID
+# ==============================================
+# GET /products/{id} - Get specific product
+curl -X GET http://localhost:8081/products/1
+
+# Expected Response:
+# {
+#   "id": 1,
+#   "name": "Laptop",
+#   "description": "High-performance laptop",
+#   "price": 999.99,
+#   "category": "Electronics",
+#   "in_stock": true
+# }
+
+# PUT /products/{id} - Update existing product
+curl -X PUT http://localhost:8081/products/1 \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Gaming Laptop",
+    "description": "High-performance gaming laptop",
+    "price": 1299.99,
+    "category": "Electronics",
+    "in_stock": true,
+    "brand": "TechCorp",
+    "warranty": "2 years"
+  }'
+
+# Expected Response:
+# {
+#   "id": 1,
+#   "name": "Gaming Laptop",
+#   "description": "High-performance gaming laptop",
+#   "price": 1299.99,
+#   "category": "Electronics",
+#   "in_stock": true,
+#   "brand": "TechCorp",
+#   "warranty": "2 years"
+# }
+
+# DELETE /products/{id} - Delete product
+curl -X DELETE http://localhost:8081/products/2
+
+# Expected Response: 204 No Content (empty body)
+
+# GET /products/{id} - Try to get non-existent product (for testing)
+curl -X GET http://localhost:8081/products/99999
+
+# Expected Response: 404 Not Found
+# "Product not found"
+
+# ==============================================
+# ERROR TESTING COMMANDS
+# ==============================================
+
+# Invalid user ID format
+curl -X GET http://localhost:8081/users/invalid
+
+# Expected Response: 400 Bad Request
+# "Invalid user ID"
+
+# Invalid product ID format  
+curl -X GET http://localhost:8081/products/invalid
+
+# Expected Response: 400 Bad Request
+# "Invalid product ID"
+
+# Invalid JSON in POST request
+curl -X POST http://localhost:8081/users \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Test", "email": invalid-json}'
+
+# Expected Response: 400 Bad Request
+# "Invalid JSON format"
+
+# Method not allowed
+curl -X PATCH http://localhost:8081/users/1
+
+# Expected Response: 405 Method Not Allowed
+# "Method not allowed"
+
+# ==============================================
+# SCHEMA EVOLUTION TESTING
+# ==============================================
+
+# Create user with basic fields
+curl -X POST http://localhost:8081/users \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Schema Test User",
+    "email": "schema@example.com"
+  }'
+
+# Update user with additional fields (demonstrates schema evolution)
+curl -X PUT http://localhost:8081/users/3 \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Schema Test User Updated",
+    "email": "schema.updated@example.com",
+    "age": 30,
+    "phone": "+1-555-0099",
+    "department": "R&D",
+    "salary": 80000,
+    "skills": ["Go", "API Design", "Schema Management"]
+  }'
+
+# Create product with extended fields
+curl -X POST http://localhost:8081/products \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Advanced Tablet",
+    "description": "Professional tablet with advanced features",
+    "price": 899.99,
+    "category": "Electronics",
+    "in_stock": true,
+    "brand": "InnovateTech",
+    "warranty": "3 years",
+    "weight": 1.2,
+    "battery_life": "12 hours",
+    "screen_size": "12.9 inches"
+  }'
+
+# ==============================================
+# USAGE NOTES
+# ==============================================
+#
+# 1. All commands assume the server is running on localhost:8081
+# 2. The API supports JSON content type for POST/PUT requests
+# 3. Schema generation happens automatically with each request
+# 4. Check schema/api.yml for the generated OpenAPI specification  
+# 5. New fields in requests/responses automatically extend the schema
+# 6. Error responses are handled gracefully without breaking schema validation
+#
+# To run the complete demonstration:
+# ./quick_start.sh demo
+#
+# To run individual demos:
+# ./demo_basic.sh        # Test all 5 routes
+# ./demo_evolution.sh    # Test schema evolution
+# ./demo_assertions.sh   # Test error handling and validation

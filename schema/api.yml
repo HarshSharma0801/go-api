@@ -1,0 +1,213 @@
+openapi: 3.0.3
+info:
+  title: Go API
+  version: 1.0.0
+  description: Auto-generated OpenAPI specification for Go API
+servers:
+- url: http://localhost:8081
+  description: Development server
+paths:
+  /health:
+    get:
+      summary: GET /health
+      description: Auto-generated operation for GET /health
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: API is up and running
+                  status:
+                    type: string
+                    example: OK
+                  timestamp:
+                    type: string
+                    format: date-time
+                    example: "2025-08-19T14:07:22+05:30"
+                  version:
+                    type: string
+                    example: 1.0.0
+                required:
+                - message
+                - status
+                - timestamp
+                - version
+      operationId: gethealth
+  /products:
+    get:
+      summary: GET /products
+      description: Auto-generated operation for GET /products
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    category:
+                      type: string
+                      example: Electronics
+                    description:
+                      type: string
+                      example: High-performance laptop
+                    id:
+                      type: integer
+                      example: 1
+                    in_stock:
+                      type: boolean
+                      example: true
+                    name:
+                      type: string
+                      example: Laptop
+                    price:
+                      type: number
+                      example: 999.99
+                  required:
+                  - category
+                  - description
+                  - id
+                  - in_stock
+                  - name
+                  - price
+      operationId: getproducts
+  /products/{id}:
+    get:
+      summary: GET /products/{id}
+      description: Auto-generated operation for GET /products/{id}
+      parameters:
+      - name: id
+        in: path
+        description: ID of the id
+        required: true
+        schema:
+          type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  category:
+                    type: string
+                    example: Electronics
+                  description:
+                    type: string
+                    example: High-performance laptop
+                  id:
+                    type: integer
+                    example: 1
+                  in_stock:
+                    type: boolean
+                    example: true
+                  name:
+                    type: string
+                    example: Laptop
+                  price:
+                    type: number
+                    example: 999.99
+                required:
+                - category
+                - description
+                - id
+                - in_stock
+                - name
+                - price
+      operationId: getproductsid
+  /users:
+    get:
+      summary: GET /users
+      description: Auto-generated operation for GET /users
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    age:
+                      type: integer
+                      example: 30
+                    department:
+                      type: string
+                      example: Engineering
+                    email:
+                      type: string
+                      format: email
+                      example: alice@example.com
+                    id:
+                      type: integer
+                      example: 1
+                    name:
+                      type: string
+                      example: Alice
+                    phone:
+                      type: string
+                      example: +1-555-0001
+                  required:
+                  - age
+                  - department
+                  - email
+                  - id
+                  - name
+                  - phone
+      operationId: getusers
+  /users/{id}:
+    get:
+      summary: GET /users/{id}
+      description: Auto-generated operation for GET /users/{id}
+      parameters:
+      - name: id
+        in: path
+        description: ID of the id
+        required: true
+        schema:
+          type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  age:
+                    type: integer
+                    example: 30
+                  department:
+                    type: string
+                    example: Engineering
+                  email:
+                    type: string
+                    format: email
+                    example: alice@example.com
+                  id:
+                    type: integer
+                    example: 1
+                  name:
+                    type: string
+                    example: Alice
+                  phone:
+                    type: string
+                    example: +1-555-0001
+                required:
+                - age
+                - department
+                - email
+                - id
+                - name
+                - phone
+      operationId: getusersid
+components: {}

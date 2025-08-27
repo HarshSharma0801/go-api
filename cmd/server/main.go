@@ -22,7 +22,7 @@ type User struct {
 	Email      string `json:"email"`
 	Age        int    `json:"age,omitempty"`
 	Phone      string `json:"phone,omitempty"`
-	Department string `json:"department"`
+	// Department int `json:"department"`
 }
 
 // Product represents a product in the system.
@@ -395,10 +395,10 @@ func main() {
 
 	// Set global flag
 	violateSchemaFlag = *violateSchema
-
+	
 	// Pre-populate with some data
-	users[1] = User{ID: 1, Name: "Alice", Email: "alice@example.com", Age: 30, Phone: "+1-555-0001", Department: "Engineering"}
-	users[2] = User{ID: 2, Name: "Bob", Email: "bob@example.com", Age: 25, Phone: "+1-555-0002", Department: "Sales"}
+	users[1] = User{ID: 1, Name: "Alice", Email: "alice@example.com", Age: 30, Phone: "+1-555-0001"}
+	users[2] = User{ID: 2, Name: "Bob", Email: "bob@example.com", Age: 25, Phone: "+1-555-0002"}
 	nextUserID = 3
 
 	products[1] = Product{ID: 1, Name: "Laptop", Description: "High-performance laptop", Price: 999.99, Category: "Electronics", InStock: true}

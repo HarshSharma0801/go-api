@@ -124,8 +124,7 @@ go build -o test_client cmd/client/main.go
 Experience actual schema violation detection:
 
 ```bash
-# 1. Generate baseline schema
-rm -f schema/api.yml
+# 1. Generate baseline schema (if not exists)
 ./test_client -mode=health
 
 # 2. Start server with violations

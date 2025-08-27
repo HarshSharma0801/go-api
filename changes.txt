@@ -1,0 +1,1 @@
+1. on violation , schema shoudnt update itself , dont delete the schema in testing no rm -rf ./schema

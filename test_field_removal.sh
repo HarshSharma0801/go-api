@@ -14,8 +14,13 @@ echo "2. Server changes to return: id, name, email, age, department (missing pho
 echo "3. System should detect field removals as violations"
 echo ""
 
-# Clean start
-rm -f schema/api.yml
+# Setup
+echo "Checking existing schema..."
+if [ -f "schema/api.yml" ]; then
+    echo "✓ Existing schema found - will be preserved"
+else
+    echo "ℹ No existing schema found - will create new one"
+fi
 go build -o test_client cmd/client/main.go
 
 echo "Step 1: Make sure server is running normally"

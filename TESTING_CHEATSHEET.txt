@@ -31,7 +31,7 @@ go build -o test_client cmd/client/main.go
 # =====================================
 
 # Clean Start - Watch Schema Grow:
-rm -f schema/api.yml
+# Note: Schema is preserved on violations, only grows/evolves
 ./test_client -mode=health      # Creates initial schema
 ./test_client -mode=users       # Adds users endpoints
 ./test_client -mode=products    # Adds products endpoints
@@ -47,8 +47,7 @@ cat schema/api.yml | grep -E "paths:|/health|/users|/products"
 ./test_schema_violations.sh
 
 # Manual Violation Testing:
-# 1. Generate baseline:
-rm -f schema/api.yml
+# 1. Generate baseline (if not exists):
 ./test_client -mode=health
 
 # 2. Start violation server:
@@ -123,8 +122,8 @@ grep -A 10 "/products" schema/api.yml
 # Count Endpoints in Schema:
 grep -c "paths:" schema/api.yml
 
-# Clean Start (Remove Schema):
-rm -f schema/api.yml
+# Check Schema Status:
+ls -la schema/api.yml 2>/dev/null || echo "No schema file found"
 
 # =====================================
 # DIRECT API TESTING (CURL)
@@ -150,8 +149,8 @@ curl http://localhost:8081/products/99999
 # =====================================
 
 # Complete Violation Test Session:
-# 1. Clean start:
-rm -f schema/api.yml
+# 1. Check existing schema:
+ls -la schema/api.yml 2>/dev/null || echo "No existing schema"
 
 # 2. Generate baseline (normal server):
 go run cmd/server/main.go  # Terminal 1
@@ -218,7 +217,7 @@ ls -la schema/api.yml
 wc -l schema/api.yml
 
 # Force clean rebuild:
-rm -f test_client schema/api.yml
+rm -f test_client
 go build -o test_client cmd/client/main.go
 
 # =====================================

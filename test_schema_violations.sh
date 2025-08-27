@@ -10,9 +10,13 @@ echo "🧪 Schema Violation Testing"
 echo "=========================="
 echo ""
 
-# Clean start
-echo "Step 1: Cleaning existing schema..."
-rm -f schema/api.yml
+# Check existing schema
+echo "Step 1: Checking existing schema..."
+if [ -f "schema/api.yml" ]; then
+    echo "✓ Existing schema found - will be preserved"
+else
+    echo "ℹ No existing schema found - will create new one"
+fi
 
 # Build client
 echo "Step 2: Building client..."
@@ -30,9 +34,13 @@ echo "Step 4: Generating baseline schema with normal server..."
 ./test_client -mode=health -url=http://localhost:8081
 
 echo ""
-echo "Step 5: Baseline schema created. Contents:"
+echo "Step 5: Schema status. Contents:"
 echo "----------------------------------------"
-cat schema/api.yml | grep -A 15 "properties:"
+if [ -f "schema/api.yml" ]; then
+    cat schema/api.yml | grep -A 15 "properties:"
+else
+    echo "No schema file found"
+fi
 echo "----------------------------------------"
 
 echo ""

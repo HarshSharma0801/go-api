@@ -18,6 +18,15 @@ import (
 	"gopkg.in/yaml.v2"
 )
 
+// Color constants for output
+const (
+	ColorReset  = "\033[0m"
+	ColorRed    = "\033[31m"
+	ColorGreen  = "\033[32m"
+	ColorBlue   = "\033[34m"
+	ColorYellow = "\033[33m"
+)
+
 // OpenAPISpec represents the OpenAPI 3.0 specification structure
 type OpenAPISpec struct {
 	OpenAPI    string                 `json:"openapi" yaml:"openapi"`
@@ -180,6 +189,20 @@ func (sm *SchemaManager) GenerateSchemaFromRequest(method, path string, reqBody 
 		existingSchemaBytes, _ := yaml.Marshal(sm.spec)
 		yaml.Unmarshal(existingSchemaBytes, existingSchema)
 		hasExistingSchema = true
+		
+		// First check for violations before updating schema
+		violations := sm.AssertSchema(method, path, respCode, respBody)
+		if len(violations) > 0 {
+			// Don't update schema if there are violations
+			log.Printf("%sVIOLATION DETECTED: Schema will NOT be updated due to violations%s", ColorRed, ColorReset)
+			return nil
+		}
+		
+		// Also check for structural violations by comparing what the new schema would be
+		if sm.hasStructuralViolations(method, path, respBody, existingSchema) {
+			log.Printf("%sSTRUCTURAL VIOLATION DETECTED: Schema will NOT be updated%s", ColorRed, ColorReset)
+			return nil
+		}
 	}
 
 	// Normalize path (remove query parameters and handle path parameters)
@@ -313,7 +336,7 @@ func (sm *SchemaManager) AssertSchema(method, path string, respCode int, respBod
 	if !exists {
 		// For error responses (4xx, 5xx), be more lenient
 		if respCode >= 400 {
-			log.Printf("INFO: Error response code %d not yet documented in schema for %s %s (this is normal for error cases)", respCode, method, normalizedPath)
+			log.Printf("%sINFO: Error response code %d not yet documented in schema for %s %s (this is normal for error cases)%s", ColorYellow, respCode, method, normalizedPath, ColorReset)
 			return violations // Don't treat undocumented error responses as violations
 		}
 		violations = append(violations, fmt.Sprintf("Response code %d not found in schema for %s %s", respCode, method, normalizedPath))
@@ -330,7 +353,7 @@ func (sm *SchemaManager) AssertSchema(method, path string, respCode int, respBod
 	} else if len(respBody) > 0 && expectedResponse.Content == nil {
 		// If there's a response body but no content schema defined, and it's an error response, that's okay
 		if respCode >= 400 {
-			log.Printf("INFO: Error response has body but no schema defined (this is normal for error responses)")
+			log.Printf("%sINFO: Error response has body but no schema defined (this is normal for error responses)%s", ColorYellow, ColorReset)
 		}
 	}
 
@@ -469,7 +492,7 @@ func (sm *SchemaManager) validateJSONAgainstSchema(jsonData []byte, schema *Open
 		// If it's not valid JSON, check if it's a plain text error response
 		responseText := strings.TrimSpace(string(jsonData))
 		if sm.isPlainTextErrorResponse(responseText) {
-			log.Printf("INFO: Plain text error response detected: %s (skipping JSON validation)", responseText)
+			log.Printf("%sINFO: Plain text error response detected: %s (skipping JSON validation)%s", ColorYellow, responseText, ColorReset)
 			return violations // Don't treat plain text error responses as violations
 		}
 		violations = append(violations, fmt.Sprintf("Invalid JSON: %v", err))
@@ -540,12 +563,12 @@ func (sm *SchemaManager) validateValueAgainstSchema(value interface{}, schema *O
 		if schema.Properties != nil {
 			for key := range objMap {
 				if _, exists := schema.Properties[key]; !exists {
-					log.Printf("INFO: New property '%s' found at %s (not a violation, just logging)", key, path)
+					log.Printf("%sINFO: New property '%s' found at %s (not a violation, just logging)%s", ColorBlue, key, path, ColorReset)
 				}
 			}
 		}
 
-		// Validate existing properties
+		// Validate existing properties and check for missing required fields
 		if schema.Properties != nil {
 			for propName, propSchema := range schema.Properties {
 				propPath := path + "." + propName
@@ -555,6 +578,9 @@ func (sm *SchemaManager) validateValueAgainstSchema(value interface{}, schema *O
 
 				if propValue, exists := objMap[propName]; exists {
 					violations = append(violations, sm.validateValueAgainstSchema(propValue, propSchema, propPath)...)
+				} else {
+					// If a field exists in the schema, its absence is a violation
+					violations = append(violations, fmt.Sprintf("Field '%s' expected but missing from response at %s", propName, path))
 				}
 			}
 		}
@@ -616,6 +642,16 @@ func (sm *SchemaManager) isDateTimeFormat(s string) bool {
 	return err == nil
 }
 
+// isInRequiredList checks if a field is in the required list
+func (sm *SchemaManager) isInRequiredList(fieldName string, required []string) bool {
+	for _, req := range required {
+		if req == fieldName {
+			return true
+		}
+	}
+	return false
+}
+
 // compareAndLogSchemaChanges compares old vs new schema and logs changes
 func (sm *SchemaManager) compareAndLogSchemaChanges(oldSpec, newSpec *OpenAPISpec, method, path string, respCode int) {
 	responseKey := fmt.Sprintf("%d", respCode)
@@ -625,12 +661,12 @@ func (sm *SchemaManager) compareAndLogSchemaChanges(oldSpec, newSpec *OpenAPISpe
 	newPathObj, newExists := newSpec.Paths[path]
 
 	if !oldExists {
-		log.Printf("SCHEMA UPDATE: New path %s added to schema", path)
+		log.Printf("%sSCHEMA UPDATE: New path %s added to schema%s", ColorBlue, path, ColorReset)
 		return
 	}
 
 	if !newExists {
-		log.Printf("SCHEMA CHANGE: Path %s removed from schema", path)
+		log.Printf("%sSCHEMA VIOLATION: Path %s removed from schema%s", ColorRed, path, ColorReset)
 		return
 	}
 
@@ -652,12 +688,12 @@ func (sm *SchemaManager) compareAndLogSchemaChanges(oldSpec, newSpec *OpenAPISpe
 	}
 
 	if oldOp == nil {
-		log.Printf("SCHEMA UPDATE: New operation %s %s added to schema", method, path)
+		log.Printf("%sSCHEMA UPDATE: New operation %s %s added to schema%s", ColorBlue, method, path, ColorReset)
 		return
 	}
 
 	if newOp == nil {
-		log.Printf("SCHEMA CHANGE: Operation %s %s removed from schema", method, path)
+		log.Printf("%sSCHEMA VIOLATION: Operation %s %s removed from schema%s", ColorRed, method, path, ColorReset)
 		return
 	}
 
@@ -666,12 +702,12 @@ func (sm *SchemaManager) compareAndLogSchemaChanges(oldSpec, newSpec *OpenAPISpe
 	newResponse, newRespExists := newOp.Responses[responseKey]
 
 	if !oldRespExists {
-		log.Printf("SCHEMA UPDATE: New response code %s added for %s %s", responseKey, method, path)
+		log.Printf("%sSCHEMA UPDATE: New response code %s added for %s %s%s", ColorBlue, responseKey, method, path, ColorReset)
 		return
 	}
 
 	if !newRespExists {
-		log.Printf("SCHEMA CHANGE: Response code %s removed for %s %s", responseKey, method, path)
+		log.Printf("%sSCHEMA VIOLATION: Response code %s removed for %s %s%s", ColorRed, responseKey, method, path, ColorReset)
 		return
 	}
 
@@ -686,36 +722,116 @@ func (sm *SchemaManager) compareAndLogSchemaChanges(oldSpec, newSpec *OpenAPISpe
 	}
 }
 
-// compareSchemaProperties compares schema properties and logs differences
-func (sm *SchemaManager) compareSchemaProperties(oldSchema, newSchema *OpenAPISchema, method, path, propPath string) {
-	if oldSchema == nil || newSchema == nil {
-		return
+// hasStructuralViolations checks if the new response would create structural violations
+func (sm *SchemaManager) hasStructuralViolations(method, path string, respBody []byte, existingSpec *OpenAPISpec) bool {
+	// Create a temporary new schema from the response
+	tempSpec := &OpenAPISpec{}
+	existingSchemaBytes, _ := yaml.Marshal(existingSpec)
+	yaml.Unmarshal(existingSchemaBytes, tempSpec)
+	
+	normalizedPath := sm.normalizePath(path)
+	
+	// Generate what the new schema would look like
+	if len(respBody) > 0 {
+		newSchema := sm.generateSchemaFromJSON(respBody)
+		
+		// Get existing schema for this endpoint
+		if pathObj, exists := existingSpec.Paths[normalizedPath]; exists {
+			var existingOp *OpenAPIOperation
+			switch strings.ToUpper(method) {
+			case "GET":
+				existingOp = pathObj.Get
+			case "POST":
+				existingOp = pathObj.Post
+			case "PUT":
+				existingOp = pathObj.Put
+			case "DELETE":
+				existingOp = pathObj.Delete
+			}
+			
+			if existingOp != nil {
+				if existingResp, exists := existingOp.Responses["200"]; exists {
+					if existingResp.Content != nil {
+						if mediaType, exists := existingResp.Content["application/json"]; exists && mediaType.Schema != nil {
+							// Check for field removals or type changes
+							return sm.detectViolations(mediaType.Schema, newSchema, method, normalizedPath, "")
+						}
+					}
+				}
+			}
+		}
 	}
+	
+	return false
+}
 
-	// Compare type changes
+// detectViolations checks for breaking changes between old and new schemas
+func (sm *SchemaManager) detectViolations(oldSchema, newSchema *OpenAPISchema, method, path, propPath string) bool {
+	if oldSchema == nil || newSchema == nil {
+		return false
+	}
+	
+	// Check for type changes
 	if oldSchema.Type != "" && newSchema.Type != "" && oldSchema.Type != newSchema.Type {
 		location := fmt.Sprintf("%s %s", method, path)
 		if propPath != "" {
 			location += fmt.Sprintf(" field '%s'", propPath)
 		}
-		log.Printf("SCHEMA VIOLATION: Type changed from %s to %s in %s", oldSchema.Type, newSchema.Type, location)
+		log.Printf("%sSCHEMA VIOLATION: Type changed from %s to %s in %s%s", ColorRed, oldSchema.Type, newSchema.Type, location, ColorReset)
+		return true
 	}
-
-	// Compare object properties
+	
+	// Check for removed fields in objects
 	if oldSchema.Type == "object" && newSchema.Type == "object" {
 		if oldSchema.Properties != nil && newSchema.Properties != nil {
-			// Check for removed properties
 			for oldProp := range oldSchema.Properties {
 				if _, exists := newSchema.Properties[oldProp]; !exists {
 					location := fmt.Sprintf("%s %s", method, path)
 					if propPath != "" {
 						location += fmt.Sprintf(" in %s", propPath)
 					}
-					log.Printf("SCHEMA VIOLATION: Field '%s' removed from %s", oldProp, location)
+					log.Printf("%sSCHEMA VIOLATION: Field '%s' removed from %s%s", ColorRed, oldProp, location, ColorReset)
+					return true
 				}
 			}
+			
+			// Recursively check existing properties for violations
+			for propName, oldPropSchema := range oldSchema.Properties {
+				if newPropSchema, exists := newSchema.Properties[propName]; exists {
+					currentPath := propName
+					if propPath != "" {
+						currentPath = propPath + "." + propName
+					}
+					if sm.detectViolations(oldPropSchema, newPropSchema, method, path, currentPath) {
+						return true
+					}
+				}
+			}
+		}
+	}
+	
+	// Check array items
+	if oldSchema.Type == "array" && newSchema.Type == "array" {
+		if oldSchema.Items != nil && newSchema.Items != nil {
+			if sm.detectViolations(oldSchema.Items, newSchema.Items, method, path, propPath+"[]") {
+				return true
+			}
+		}
+	}
+	
+	return false
+}
 
-			// Check for added properties and type changes
+// compareSchemaProperties compares schema properties and logs differences (only updates, violations handled elsewhere)
+func (sm *SchemaManager) compareSchemaProperties(oldSchema, newSchema *OpenAPISchema, method, path, propPath string) {
+	if oldSchema == nil || newSchema == nil {
+		return
+	}
+
+	// Only log additions and updates, not violations (those are handled in detectViolations)
+	if oldSchema.Type == "object" && newSchema.Type == "object" {
+		if oldSchema.Properties != nil && newSchema.Properties != nil {
+			// Check for added properties
 			for newProp, newPropSchema := range newSchema.Properties {
 				location := fmt.Sprintf("%s %s", method, path)
 				currentPath := newProp
@@ -725,11 +841,11 @@ func (sm *SchemaManager) compareSchemaProperties(oldSchema, newSchema *OpenAPISc
 				}
 
 				if oldPropSchema, exists := oldSchema.Properties[newProp]; exists {
-					// Property exists in both - check for changes
+					// Property exists in both - check for changes recursively
 					sm.compareSchemaProperties(oldPropSchema, newPropSchema, method, path, currentPath)
 				} else {
 					// New property added
-					log.Printf("SCHEMA UPDATE: New field '%s' added to %s", newProp, location)
+					log.Printf("%sSCHEMA UPDATE: New field '%s' added to %s%s", ColorBlue, newProp, location, ColorReset)
 				}
 			}
 		}
@@ -824,14 +940,15 @@ func (c *APIClient) makeRequest(method, path string, body interface{}) (*APIResp
 
 	// Assert schema (validate response)
 	log.Printf("Validating response against schema for %s %s", method, path)
-	if violations := c.SchemaManager.AssertSchema(method, path, resp.StatusCode, respBody); len(violations) > 0 {
-		log.Printf("=== SCHEMA VIOLATIONS DETECTED ===")
+	violations := c.SchemaManager.AssertSchema(method, path, resp.StatusCode, respBody)
+	if len(violations) > 0 {
+		log.Printf("%s=== SCHEMA VIOLATIONS DETECTED ===%s", ColorRed, ColorReset)
 		for _, violation := range violations {
-			log.Printf("VIOLATION: %s", violation)
+			log.Printf("%sVIOLATION: %s%s", ColorRed, violation, ColorReset)
 		}
-		log.Printf("=== END VIOLATIONS ===")
+		log.Printf("%s=== END VIOLATIONS ===%s", ColorRed, ColorReset)
 	} else {
-		log.Printf("✓ Schema validation passed for %s %s", method, path)
+		log.Printf("%s✓ Schema validation passed for %s %s%s", ColorGreen, method, path, ColorReset)
 	}
 
 	return response, nil

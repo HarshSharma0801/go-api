@@ -183,26 +183,35 @@ func (sm *SchemaManager) GenerateSchemaFromRequest(method, path string, reqBody 
 	existingSchema := &OpenAPISpec{}
 	hasExistingSchema := false
 	if err := sm.LoadExistingSchema(); err != nil {
-		log.Printf("Info: No existing schema found, creating new one")
-	} else {
+		log.Printf("Error loading existing schema: %v, creating new one", err)
+	} else if len(sm.spec.Paths) > 0 {
+		// Only consider it an existing schema if it has paths
 		// Make a deep copy of existing schema for comparison
 		existingSchemaBytes, _ := yaml.Marshal(sm.spec)
 		yaml.Unmarshal(existingSchemaBytes, existingSchema)
 		hasExistingSchema = true
 		
-		// First check for violations before updating schema
-		violations := sm.AssertSchema(method, path, respCode, respBody)
-		if len(violations) > 0 {
-			// Don't update schema if there are violations
-			log.Printf("%sVIOLATION DETECTED: Schema will NOT be updated due to violations%s", ColorRed, ColorReset)
-			return nil
+		// Check if this specific path exists in the schema
+		normalizedPath := sm.normalizePath(path)
+		if _, pathExists := sm.spec.Paths[normalizedPath]; pathExists {
+			// Path exists, check for violations before updating schema
+			violations := sm.AssertSchema(method, path, respCode, respBody)
+			if len(violations) > 0 {
+				// Don't update schema if there are violations
+				log.Printf("%sVIOLATION DETECTED: Schema will NOT be updated due to violations%s", ColorRed, ColorReset)
+				return nil
+			}
+			
+			// Also check for structural violations by comparing what the new schema would be
+			if sm.hasStructuralViolations(method, path, respBody, existingSchema) {
+				log.Printf("%sSTRUCTURAL VIOLATION DETECTED: Schema will NOT be updated%s", ColorRed, ColorReset)
+				return nil
+			}
+		} else {
+			log.Printf("Info: Adding new path %s to existing schema", normalizedPath)
 		}
-		
-		// Also check for structural violations by comparing what the new schema would be
-		if sm.hasStructuralViolations(method, path, respBody, existingSchema) {
-			log.Printf("%sSTRUCTURAL VIOLATION DETECTED: Schema will NOT be updated%s", ColorRed, ColorReset)
-			return nil
-		}
+	} else {
+		log.Printf("Info: No existing schema paths found, creating new schema")
 	}
 
 	// Normalize path (remove query parameters and handle path parameters)
@@ -302,7 +311,13 @@ func (sm *SchemaManager) AssertSchema(method, path string, respCode int, respBod
 
 	// Load existing schema
 	if err := sm.LoadExistingSchema(); err != nil {
-		violations = append(violations, fmt.Sprintf("Failed to load schema: %v", err))
+		log.Printf("Info: No existing schema to validate against: %v", err)
+		return violations // No violations if no schema exists
+	}
+
+	// Check if schema has any paths (empty schema means no validation needed)
+	if len(sm.spec.Paths) == 0 {
+		log.Printf("Info: Schema exists but has no paths, skipping validation")
 		return violations
 	}
 

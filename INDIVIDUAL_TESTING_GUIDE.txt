@@ -1,6 +1,7 @@
-# Individual Endpoint Testing Guide
+
+# Schema Generation from Test Suites with Assertions
 # ==================================
-# 
+# Unified Schema and Evolve 
 # This guide shows how to test individual endpoints with enhanced
 # schema generation, evolution, and REAL violation detection.
 
